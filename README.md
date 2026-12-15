@@ -49,8 +49,8 @@ arm-none-eabi-objcopy -O ihex \
 
 ### CI 自动发布
 
-- Push 到 `main` 或发起 PR 时，GitHub Actions 自动编译并上传 `.hex` / `.bin` / `SHA256SUMS.txt` 作为 Workflow Artifact。
-- 推送 `v*` 标签（例如 `git tag v0.3.0 && git push origin v0.3.0`）时，自动创建 GitHub Release 并附带构建产物。
+- 推送 `v*` 标签（例如 `git tag v0.3.0 && git push origin v0.3.0`）时，GitHub Actions 自动编译并创建 GitHub Release，附带 `.hex` / `.bin` / `SHA256SUMS.txt`。
+- 也可在 Actions 页面通过 `workflow_dispatch` 手动触发构建并下载 Workflow Artifact。
 
 ## 开源协议
 
