@@ -1,0 +1,82 @@
+name: Firmware Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build nRF52832 Firmware
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install ARM cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabihf
+
+      - name: Install flip-link
+        uses: taiki-e/install-action@v2
+        with:
+          tool: flip-link
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build firmware (release)
+        env:
+          CC_thumbv7em_none_eabihf: arm-none-eabi-gcc
+          AR_thumbv7em_none_eabihf: arm-none-eabi-ar
+        run: |
+          if [ -f Cargo.lock ]; then
+            cargo build --release --locked
+          else
+            cargo build --release
+          fi
+
+      - name: Package .hex, .bin and SHA256SUMS
+        id: package
+        run: |
+          mkdir -p dist
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME}"
+          else
+            VERSION="dev-${GITHUB_SHA::7}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+          ELF="target/thumbv7em-none-eabihf/release/htkb-hhkb-ble"
+          arm-none-eabi-objcopy -O ihex "$ELF" "dist/htkb-rmk-${VERSION}.hex"
+          arm-none-eabi-objcopy -O binary "$ELF" "dist/htkb-rmk-${VERSION}.bin"
+          arm-none-eabi-size "$ELF"
+
+          (cd dist && sha256sum "htkb-rmk-${VERSION}.hex" "htkb-rmk-${VERSION}.bin" > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: htkb-rmk-${{ steps.package.outputs.version }}
+          path: dist/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

@@ -1,0 +1,7 @@
+[package]
+name = "ch554-proto"
+version = "0.1.0"
+edition = "2024"
+description = "Frame encoder for the CH554 USB bridge's UART link"
+
+[dependencies]

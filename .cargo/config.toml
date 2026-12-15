@@ -1,0 +1,15 @@
+[target.'cfg(all(target_arch = "arm", target_os = "none"))']
+# 刷写不走 probe-run（它认不到板载 CH554 探针），改用 pyocd：见 docs
+
+# Use flip-link overflow check: https://github.com/knurling-rs/flip-link
+linker = "flip-link"
+
+[build]
+target = "thumbv7em-none-eabihf"     # Cortex-M4F and Cortex-M7F (with FPU)
+
+[env]
+# 原来这里是 trace：embassy-nrf 的 uarte 在每个 read 上都打 trace，而我们是逐字节读，
+# 结果是每秒上千条日志把 RTT 缓冲刷爆（panic 信息都被冲掉），还白耗 CPU。
+# 只把 embassy_nrf 压到 warn，其余保持 info。
+DEFMT_LOG = "info,embassy_nrf=warn"
+KEYBOARD_TOML_PATH =  { value = "keyboard.toml", relative = true }

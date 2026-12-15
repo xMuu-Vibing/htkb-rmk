@@ -1,0 +1,6 @@
+/target
+/dist
+*.hex
+*.bin
+*.elf
+.DS_Store

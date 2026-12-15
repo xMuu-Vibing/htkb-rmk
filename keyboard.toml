@@ -1,0 +1,175 @@
+# HTKB HHKB-BLE (rev_g) 的 RMK 配置
+#
+# 矩阵参数来自厂商固件自身（这是最可靠的来源，不是推测）：
+#   keyboard/hhkb-ble-v4/common/config.rev_g.h
+#     row_pin_array    = { 25, 28, 29, 30, 26 }
+#     column_pin_array = { 16, 15, 14, 13, 12, 11, 27, 3, 4, 5, 6, 7, 8, 9 }
+#     #define ROW_IN       // 见下：行是输出脚
+#
+# 二极管方向 row2col = true 的依据（读 application/main/src/keyboard/keyboard_matrix.c 生效分支得出）：
+#   ROW_IN 已定义 ⇒ select_row() 对行 nrf_gpio_pin_clear（拉低选中）、unselect_rows() 把行 pin_set（空闲高）
+#   ⇒ **行是输出脚**；列是 NRF_GPIO_PIN_PULLUP 输入。
+#   RMK 的 row2col = true 表示「输出脚是行」（见 rmk-macro/src/codegen/matrix.rs 的 bootmagic 分支），
+#   所以是 true。注意 RMK 对 col2row/row2col 的命名与 QMK 相反，以 RMK 文档为准。
+#
+# ⚠️ 电平极性：RMK 默认「输出拉高选中、输入配下拉、按下读到高」，而这块板是
+#   「输出拉低选中、输入配上拉、按下读到低」——完全相反。RMK 配置里没有极性开关，
+#   所以对 rmk-src 打了一个极性补丁，见 ../apply-polarity-patch.py。
+
+[keyboard]
+name = "HTKB HHKB-BLE"
+# 广播名由 [ble].names 给出（HTKB-RMK_1/2/3）；这里的 product_name 是找不到对应
+# 名字时的兜底，同时也是 GAP 设备名与 USB 描述串（本板无 USB）。
+product_name = "HTKB-RMK"
+vendor_id = 0x0106
+product_id = 0x0729
+manufacturer = "HTKB"
+chip = "nrf52832"
+# 这块板的 USB 是独立的 CH554 芯片经 UART 转出来的，RMK 没有对应驱动 ⇒ 没有有线模式。
+usb_enable = false
+
+[rmk]
+# 去抖时间（毫秒）。RMK 默认 20ms，比原厂慢 4 倍 —— 原厂是 `DEBOUNCE 5`
+# （config.h:43，硬件消抖次数）× `KEYBOARD_SCAN_INTERVAL 1`（config.h:61，单位 ms）
+# = 5ms。20ms 的手感明显发钝（每次按键都要等 20ms 才上报），所以对齐原厂用 5ms。
+debounce_time = 5
+
+[matrix]
+row_pins = ["P0_25", "P0_28", "P0_29", "P0_30", "P0_26"]
+col_pins = [
+    "P0_16", "P0_15", "P0_14", "P0_13", "P0_12", "P0_11", "P0_27",
+    "P0_03", "P0_04", "P0_05", "P0_06", "P0_07", "P0_08", "P0_09",
+]
+row2col = true
+
+[layout]
+# 布局网格与矩阵网格一致（5 行 × 14 列）。矩阵里电气上真正有开关的是 66 个位置，
+# 其余 4 个（第 4 行第 4/6/7/8 列）在厂商固件里键码是 0x00，键位表里用 No 占位。
+rows = 5
+cols = 14
+map = """
+(0,0)   (0,1)   (0,2)   (0,3)   (0,4)   (0,5)   (0,6)   (0,7)   (0,8)   (0,9)   (0,10)  (0,11)  (0,12)  (0,13)
+(1,0)   (1,1)   (1,2)   (1,3)   (1,4)   (1,5)   (1,6)   (1,7)   (1,8)   (1,9)   (1,10)  (1,11)  (1,12)  (1,13)
+(2,0)   (2,1)   (2,2)   (2,3)   (2,4)   (2,5)   (2,6)   (2,7)   (2,8)   (2,9)   (2,10)  (2,11)  (2,12)  (2,13)
+(3,0)   (3,1)   (3,2)   (3,3)   (3,4)   (3,5)   (3,6)   (3,7)   (3,8)   (3,9)   (3,10)  (3,11)  (3,12)  (3,13)
+(4,0)   (4,1)   (4,2)   (4,3)   (4,4)   (4,5)   (4,6)   (4,7)   (4,8)   (4,9)   (4,10)  (4,11)  (4,12)  (4,13)
+"""
+
+[keymap]
+# 4 层：前两层有内容（基础 + Fn），后两层由 RMK 自动填 transparent 占位，
+# 连上 App 后可以在这两层上现场编辑。层数是编译期常量，改这里必须重编固件。
+# 空层也占 flash/RAM：每层 5×14=70 个 KeyAction。
+layers = 4
+
+# 第 0 层：HTKB 默认布局（标准 HHKB + 右下角 4 键 Tap-Hold 方向键）
+#
+# ⚠️ (3,13)（第 3 行最右）是右 Shift 物理键位，(3,12) 是 Fn，(4,10) 是右 Cmd，(4,11) 是右 Opt。
+# 之前把 (4,10)/(4,11) 写成了 No 导致两颗实体键失灵；这里统一对齐 HTKB 的轻点方向键 / 长按修饰或切层方案：
+#   (3,13) 右 Shift : MT(Up, RShift)  → 轻点 ↑ / 长按 RShift（双 Shift 切蓝牙通道依然生效）
+#   (3,12) Fn       : LT(1, Right)    → 轻点 → / 长按切 Layer 1
+#   (4,10) 右 Cmd   : MT(Left, RGui)  → 轻点 ← / 长按 RGui
+#   (4,11) 右 Opt   : MT(Down, RAlt)  → 轻点 ↓ / 长按 RAlt
+[[keymap.layer]]
+keys = """
+Escape    Kc1     Kc2     Kc3     Kc4     Kc5     Kc6     Kc7     Kc8     Kc9     Kc0     Minus    Equal     Backslash
+Tab       Q       W       E       R       T       Y       U       I       O       P       LeftBracket  RightBracket  Backspace
+LCtrl     A       S       D       F       G       H       J       K       L       Semicolon  Quote  NonusBackslash  Enter
+LShift    NonusHash  Z    X       C       V       B       N       M       Comma   Dot     Slash    LT(1, Right)  MT(Up, RShift)
+LCtrl     LAlt    LGui    Space   No      Space   No      No      No      Grave   MT(Left, RGui)  MT(Down, RAlt)  Application  RCtrl
+"""
+
+# 第 1 层：Fn 层，同样照抄厂商固件
+[[keymap.layer]]
+keys = """
+_         F1      F2      F3      F4      F5      F6      F7      F8      F9      F10     F11      F12     Insert
+CapsLock  Home    End     PageUp  PageDown _      _       _       _       _       _       Up       _       Delete
+_         AudioVolDown  AudioVolUp  KbMute  Mail   _      KpAsterisk  KpSlash  _     _       Left    Right    _       _
+No        _       _       No      No      _       _       KpPlus  KpMinus _       _       Down     _       _
+_         _       _       _       No      _       No      No      No      Delete  _       _        _       _
+"""
+
+[battery]
+# 电量汇报：ADC 接 P0.02（AIN0），分压 22k（对地）/ 122k（总）。
+# 依据是厂商自己的两处：config.rev_g.h 的 `BATTERY_ADC_PIN = NRF_SAADC_INPUT_AIN0`
+# （AIN0 = P0.02），以及 ble_bas_service.c 里换算注释 `V_in = V_bat * 2.2 / 12.2`
+# ⇒ 对地 22k、上串 100k、总 122k。两个数用同一单位即可。
+# 电量百分比曲线已在 rmk-src 里改成厂商那套分段曲线（4100/3335/2900 三段），
+# 不再用 RMK 默认的 3600..4200mV 直线。
+battery_adc_pin = "P0_02"
+adc_divider_measured = 22
+adc_divider_total = 122
+battery_user_description = "Main"
+# ⚠️ 充电状态（charge_state）本板拿不到，只能省掉，两个原因叠加：
+# 1) 它不是 nRF52 的 GPIO —— 厂商固件是从 CH554 经 UART 报上来的
+#    （protocol/usb_comm.c:125 的 USER_EVT_CHARGE）；
+# 2) 等有线 UART 通道做完也依然拿不到：CH554 的充电位要求它自己的 config.h 定义
+#    PIN_CHARGING，而 hhkb-ble-v3/v4 全树没有（usb/uart.c:133-135 ⇒ ping bit1 恒 0）。
+# 所以「充电中/已充满」只能靠「插着线且电压顶到 4.2V」间接推断。
+
+# 注意：这块板**没有 Caps Lock 指示灯** —— 原厂配置里虽然定义了 `LED_CAPS = P0.19`
+# （config.rev_g.h:11），但板上并没有接灯，所以这里不配 [light]。P0.19 因此空着。
+
+[storage]
+# 默认启用。键位/配置存在 nRF52 内部 flash 的最后几个扇区。
+enabled = true
+
+[behavior.morse]
+# 对齐此前在键盘上调好的 Tap-Hold 手感参数，避免默认 250ms 导致方向键与修饰键发粘
+hold_timeout = "100ms"
+normal_mode = true
+unilateral_tap = false
+gap_timeout = "250ms"
+enable_flow_tap = false
+prior_idle_time = "120ms"
+
+[behavior.fork]
+# 切蓝牙通道：按住两个 Shift，再按 1/2/3 → 通道 1/2/3（厂商固件那套手势）。
+# 好处是只占用两个 Shift，完全不碰 Fn 层的功能 —— F1-F12、Home/End 全都原样。
+# 数字和通道号一一对应，所以名字里是几，按的就是几。
+#
+# 为什么每个通道要写两条 fork：RMK 的 match_any 是「命中其中任意一个」的语义
+# （keyboard.rs: (fork.match_any & state) != 0），一条 fork 表达不了「两个 Shift 都按住」。
+# 所以用 bindable 串两级：第一条命中 LShift 后把数字键换成虚拟键，第二条再检查 RShift ——
+# 两级都命中才算双 Shift 前缀。中间键用 User16 而不是 F23：User 键永远不产生 HID 输出。
+#
+# kept_modifiers 不能省：fork 默认会把 match_any 里的修饰键在替换期间抑制掉，那样
+# 「只按住左 Shift 再按 1」会被吃成小写。显式 keep 之后，单 Shift + 1 照旧是感叹号。
+#
+# trigger 写的是键位表里的 Kc1/Kc2/Kc3（第 0 层数字行），而它们不在 Fn 层出现，
+# 所以 Fn+1 的 F1 不受影响。
+#
+# User0/1/2 是 RMK 内置的「切到 BLE profile 0/1/2」，在按键抬起时生效；
+# 同一个组合长按 5 秒 = 清掉该通道的绑定并重新配对。
+forks = [
+    # LShift + RShift + 1 → 通道 1
+    { trigger = "Kc1", negative_output = "Kc1", positive_output = "User16", match_any = "LShift", kept_modifiers = "LShift", bindable = true },
+    { trigger = "User16", negative_output = "Kc1", positive_output = "User0", match_any = "RShift", kept_modifiers = "RShift" },
+    # LShift + RShift + 2 → 通道 2
+    { trigger = "Kc2", negative_output = "Kc2", positive_output = "User17", match_any = "LShift", kept_modifiers = "LShift", bindable = true },
+    { trigger = "User17", negative_output = "Kc2", positive_output = "User1", match_any = "RShift", kept_modifiers = "RShift" },
+    # LShift + RShift + 3 → 通道 3
+    { trigger = "Kc3", negative_output = "Kc3", positive_output = "User18", match_any = "LShift", kept_modifiers = "LShift", bindable = true },
+    { trigger = "User18", negative_output = "Kc3", positive_output = "User2", match_any = "RShift", kept_modifiers = "RShift" },
+    # LShift + RShift + 4 → 切到有线（USB）。**默认走蓝牙**，只有按这个才切有线：
+    # RMK 的 preferred 只在两条通道都可用时才起作用，所以没插线时按了也不会把输入吃掉，
+    # 再按一次就切回蓝牙。User6 = NUM_BLE_PROFILE + 3 =「切换首选传输」，按键抬起时生效。
+    { trigger = "Kc4", negative_output = "Kc4", positive_output = "User19", match_any = "LShift", kept_modifiers = "LShift", bindable = true },
+    { trigger = "User19", negative_output = "Kc4", positive_output = "User6", match_any = "RShift", kept_modifiers = "RShift" },
+]
+
+[ble]
+enabled = true
+# 每个 BLE profile 一个名字，按通道顺序给，个数必须等于 profile 数（默认 3）。
+# 切到通道几就广播 HTKB-RMK_几，而且这个名字同时用于 GAP 设备名（0x2A00）——
+# 主机连上之后读的是 GAP 名，所以两边必须同源，否则 Mac 的蓝牙列表里会显示成别的。
+# 每个名字上限 16 字节（整个广播包 31 字节要装下 flags/服务 UUID/appearance）；
+# 个数不对或名字超长，都会在编译期直接报错。
+names = ["HTKB-RMK_1", "HTKB-RMK_2", "HTKB-RMK_3"]
+
+# 主协议：RMK 原生 rynk（与 vial 互斥，Cargo feature 里也必须同步换）。
+# insecure = true 是必须的：rynk 的危险命令（reboot / 进 bootloader / 清存储 / 清配对）
+# 走「物理在场解锁」，而这里没配 unlock_keys ⇒ 挑战键集为空、那类命令将永远无法解锁。
+[host]
+vial_enabled = false
+rynk_enabled = true
+insecure = true
